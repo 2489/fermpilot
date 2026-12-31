@@ -1,0 +1,51 @@
+# The logger. Installed as /etc/systemd/system/fermctl.service by pi/install.sh.
+[Unit]
+Description=Fermentation controller
+# Not after network-online or time-sync: it samples without internet too, and gives the readings their time later.
+After=local-fs.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+User=fermctl
+StateDirectory=fermctl
+StateDirectoryMode=0750
+UMask=0027
+WorkingDirectory=/opt/fermctl/app
+Environment=FERMCTL_HOME=/var/lib/fermctl
+ExecStart=/opt/fermctl/venv/bin/python -m fermctl.service
+
+# Never give up: 5 s after the first failure, 60 s from the fifth on.
+Restart=always
+RestartSec=5
+RestartSteps=4
+RestartMaxDelaySec=60
+# The program says "alive" every second, and at least every 25 s while the ITC does not answer.
+WatchdogSec=120
+TimeoutStartSec=300
+TimeoutStopSec=45
+TimeoutAbortSec=10
+LimitCORE=0
+
+# It needs the network and its own folder, nothing else.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

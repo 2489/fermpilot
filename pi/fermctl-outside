@@ -1,0 +1,108 @@
+#!/bin/bash
+# The access from outside, through Tailscale. Installed as /usr/local/sbin/fermctl-outside:  sudo fermctl-outside
+set -euo pipefail
+
+MARK=/etc/fermctl/outside                       # there once pi/outside.sh has run
+ASKED=/var/lib/fermctl/outside-off              # left by the page: its off switch (pi/fermctl-outside.path)
+CERT=/etc/fermctl/tls/server.crt
+LINK=/sys/class/net/tailscale0
+UNIT=tailscaled.service
+APP=/opt/fermctl
+
+usage() {
+	cat <<-END
+	sudo fermctl-outside          how it is
+	sudo fermctl-outside off      nobody gets in from outside, also after a restart. At home nothing changes
+	sudo fermctl-outside on       the laptop gets in again
+	END
+	exit 2
+}
+
+[ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
+stop() { echo "STOPPED: $1"; exit 1; }
+set_up() { [ -e "$MARK" ] || stop "there is no access from outside on this Pi yet: docs/outside.md"; }
+state() { tailscale status --json 2>/dev/null | python3 -c 'import json, sys; print(json.load(sys.stdin).get("BackendState") or "")' 2>/dev/null || true; }
+name() { tailscale status --json 2>/dev/null | python3 -c 'import json, sys; print(((json.load(sys.stdin).get("Self") or {}).get("DNSName") or "").rstrip("."))' 2>/dev/null || true; }
+names() { openssl x509 -in "$CERT" -noout -ext subjectAltName | grep -o 'DNS:[a-z0-9.-]*' | cut -d: -f2; }
+
+# The facts, as one JSON object; what does not answer is null
+facts() {
+	local key first=1
+	ask() { local out; out="$("$@" 2>/dev/null || true)"; python3 -c 'import json, sys; json.dump(json.load(sys.stdin), sys.stdout)' <<<"$out" 2>/dev/null || printf null; }
+	printf '{'
+	for key in "$@"; do
+		[ "$first" = 1 ] || printf ', '
+		first=0
+		printf '"%s": ' "$key"
+		case "$key" in
+		status) ask tailscale status --json ;;
+		prefs) ask tailscale debug prefs ;;
+		lock) ask tailscale lock status --json ;;
+		netmap) ask tailscale debug netmap ;;
+		serve) ask tailscale serve status --json ;;
+		firewall) ask nft -j list table inet fermctl ;;
+		names) { names || true; } | python3 -c 'import json, sys; print(json.dumps(sys.stdin.read().split()))' ;;
+		unit) { systemctl show -p ActiveState -p UnitFileState -p Environment "$UNIT" || true; } | python3 -c 'import json, sys; print(json.dumps(dict(l.rstrip("\n").split("=", 1) for l in sys.stdin if "=" in l)))' ;;
+		watch) { systemctl is-active fermctl-outside.path 2>/dev/null || true; } | python3 -c 'import json, sys; print(json.dumps(sys.stdin.read().strip()))' ;;
+		link) if [ -e "$LINK" ]; then printf true; else printf false; fi ;;
+		esac
+	done
+	printf '}\n'
+}
+judge() { (cd "$APP/app" && runuser -u fermctl -- "$APP/venv/bin/python" -m fermctl.outside "$1"); }
+
+on() {
+	set_up
+	command -v tailscale >/dev/null || stop "Tailscale is not installed: sudo bash pi/outside.sh"
+	firewall || stop "the firewall is not as it must be (above). First: sudo fermctl-net firewall try, then keep"
+	rm -f "$ASKED"
+	systemctl unmask --quiet "$UNIT"
+	systemctl enable --quiet --now "$UNIT"
+	local wait=(--timeout=60s) mine
+	for _ in 1 2 3 4 5 6 7 8 9 10; do [ -z "$(state)" ] || [ "$(state)" = NoState ] || break; sleep 1; done
+	if [ "$(state)" = NeedsLogin ]; then
+		wait=()
+		echo "Sign the Pi in: open this address on the laptop. It waits here for as long as you need."
+	fi
+	# Everything said each time, so that nothing set by hand stays: no DNS, routes, SSH or firewall rules of Tailscale's
+	tailscale up --reset "${wait[@]}" --hostname=fermenter --advertise-tags=tag:fermenter --netfilter-mode=off \
+		--accept-dns=false --accept-routes=false --ssh=false --shields-up=false --advertise-routes= --advertise-exit-node=false \
+		|| stop "Tailscale did not come up. Is the internet there? It goes on trying: sudo fermctl-outside"
+	mine="$(name)"
+	echo "Outside access is ON."
+	if [ -n "$mine" ] && ! grep -qxF "$mine" <<<"$(names)"; then
+		echo
+		echo "The page does not answer to its outside name yet. On the laptop:"
+		echo "  python tools\\certs.py server --name fermenter.local --name $mine"
+	else echo "The page: https://$mine/"; fi
+}
+
+off() {
+	timeout 10 tailscale down --accept-risk=lose-ssh >/dev/null 2>&1 || true
+	systemctl stop "$UNIT" 2>/dev/null || true
+	systemctl disable --quiet "$UNIT" 2>/dev/null || true
+	# Masked too: an update of Tailscale restarts its service, and must not bring it back
+	systemctl mask --quiet "$UNIT" || true
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		if ! systemctl is-active --quiet "$UNIT" && [ ! -e "$LINK" ]; then
+			rm -f "$ASKED"
+			echo "Outside access is OFF, and stays off after a restart. At home nothing changes. Again:  sudo fermctl-outside on"
+			return 0
+		fi
+		sleep 1
+	done
+	stop "Tailscale still runs. Keep this: sudo journalctl -u tailscaled -n 50 --no-pager. Until it is solved: sudo fermctl-page close"
+}
+
+# Whether the rules in force let in from outside the page only, and let nothing ask the router for a port
+firewall() { facts firewall | judge firewall; }
+
+case "${1:-}" in
+"") set_up; facts status lock names link | judge show ;;
+on) on ;;
+off) set_up; off ;;
+off-by-page) sleep 2; echo "Asked for on the page."; (off) || { sleep 10; exit 1; } ;;     # so that the page can still answer
+firewall) firewall ;;
+check) set_up; facts status prefs lock netmap serve firewall names unit watch link | judge check ;;
+*) usage ;;
+esac

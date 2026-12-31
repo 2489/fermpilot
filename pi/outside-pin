@@ -1,0 +1,8 @@
+Explanation: from Tailscale's source nothing but Tailscale, whatever else it may one day offer
+Package: *
+Pin: origin pkgs.tailscale.com
+Pin-Priority: -1
+
+Package: tailscale tailscale-archive-keyring
+Pin: origin pkgs.tailscale.com
+Pin-Priority: 500

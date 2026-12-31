@@ -1,0 +1,89 @@
+#!/bin/bash
+# The copy for visitors. Installed as /usr/local/sbin/fermctl-visitors:  sudo fermctl-visitors
+set -euo pipefail
+
+KEY=/etc/fermctl/visitors.key                   # address and secret, for root only; systemd hands them to the program that sends
+OFF=/etc/fermctl/visitors-off
+SEND=fermctl-visitors-send.service
+TIMER=fermctl-visitors.timer
+APP=/opt/fermctl
+
+usage() {
+	cat <<-END
+	sudo fermctl-visitors                 how it is
+	sudo fermctl-visitors key ADDRESS     makes a new key for that address, shows it once, and switches it on
+	sudo fermctl-visitors off             takes away what visitors see, and sends nothing more
+	sudo fermctl-visitors on              sends again: the log that has "Show to visitors", if there is one
+	END
+	exit 2
+}
+
+[ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
+stop() { echo "STOPPED: $1"; exit 1; }
+set_up() { [ -s "$KEY" ] || stop "nothing is sent from this Pi yet: docs/visitors.md"; }
+ask() { (cd "$APP/app" && runuser -u fermctl -- env FERMCTL_HOME=/var/lib/fermctl "$APP/venv/bin/python" -m fermctl.visitors "$1"); }
+gone() { [ -e /run/fermctl-visitors/copy.json ] && [ ! /run/fermctl-visitors/copy.json -nt /var/lib/fermctl-visitors/sent ]; }
+
+now() {
+	systemctl start "$SEND" 2>/dev/null || true
+	if gone; then echo "Sent."; return 0; fi
+	echo "NOT SENT. The reason:"
+	# The program's own words: systemd's "Failed to start" comes after them
+	journalctl -u "$SEND" -n 20 --no-pager -o cat 2>/dev/null | grep '^Not sent' | tail -n 1 || true
+	return 1
+}
+
+key() {
+	[[ "${1:-}" =~ ^https://[a-z0-9.-]+/[a-z0-9/._-]*$ ]] || stop "an address is needed that begins with https:// and has a path, in small letters"
+	local secret
+	secret="$(openssl rand -hex 32)"
+	(umask 077; printf '%s\n%s\n' "$1" "$secret" > "$KEY.new")
+	mv "$KEY.new" "$KEY"
+	rm -f /var/lib/fermctl-visitors/sent "$OFF"
+	systemctl enable --quiet --now "$TIMER"
+	echo "The key, shown this once. It goes to Cloudflare, into the secret VISITORS_KEY, and nowhere else:"
+	echo
+	echo "$secret"
+	echo
+	echo "Until Cloudflare has it nothing can be sent; it is tried every minute. Then:  sudo fermctl-visitors on"
+}
+
+on() {
+	set_up
+	rm -f "$OFF"
+	systemctl enable --quiet --now "$TIMER"
+	now
+}
+
+off() {
+	set_up
+	touch "$OFF"
+	if now; then
+		systemctl disable --quiet --now "$TIMER"
+		echo "Visitors see that nothing is fermenting, and nothing more is sent, also after a restart. Again:  sudo fermctl-visitors on"
+	else
+		echo "What visitors see could not be taken away yet. That is tried again every minute, until this Pi has reached the site."
+		echo "No reading is sent any more. When  sudo fermctl-visitors  says that it was sent, run this again."
+		return 1
+	fi
+}
+
+check() {
+	set_up
+	local bad=0
+	if [ "$(stat -c '%U %a' "$KEY")" = "root 600" ]; then echo "PASS  visitors: the key is for root only"; else echo "FAIL  visitors: others can read the key"; bad=1; fi
+	if [ -e "$OFF" ] && ! systemctl is-enabled --quiet "$TIMER" 2>/dev/null; then echo "PASS  visitors: switched off, nothing is sent"; return "$bad"; fi
+	if systemctl is-active --quiet "$TIMER" && systemctl is-enabled --quiet "$TIMER"; then echo "PASS  visitors: a look every minute"; else echo "FAIL  visitors: the timer does not run"; bad=$((bad + 1)); fi
+	local n=0
+	ask check || n=$?
+	return $((bad + n))
+}
+
+case "${1:-}" in
+"") set_up; ask state ;;
+key) key "${2:-}" ;;
+on) on ;;
+off) off ;;
+check) check ;;
+*) usage ;;
+esac

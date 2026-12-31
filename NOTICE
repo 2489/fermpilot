@@ -1,0 +1,17 @@
+FermPilot is experimental hobby work, written with AI tools and checked by its author on one set-up. It switches mains equipment through a
+third-party controller. Nothing here shows that it is safe or right for yours. Use at your own risk.
+
+Full disclaimer: https://www.wild-brewing.com/about/disclaimer/
+
+The LICENSE file (MIT-0) covers everything in this folder, instructions included.
+
+Not affiliated with, or endorsed by, Inkbird, Tuya, Raspberry Pi, Tailscale, Cloudflare or Home Assistant. Their names say what FermPilot
+works with, and belong to their owners.
+
+Installed from PyPI, not part of this repository, each under its own licence:
+  tinytuya                  MIT
+  tuya-device-sharing-sdk   MIT, by Tuya; only for fetching the key
+  qrcode                    BSD-3-Clause; only for fetching the key
+
+Fetching the key (fermctl/key.py) signs in with the app registration that Home Assistant uses with Tuya. It is public and no secret, but it is
+not ours: Tuya can close it to others at any time. docs/bench.md, "The key by another way", does without it.

@@ -1,0 +1,65 @@
+#!/bin/bash
+# Firewall and the ITC's network. Installed as /usr/local/sbin/fermctl-net.
+set -euo pipefail
+
+RULES=/etc/fermctl/firewall.nft
+INTERNET=/etc/fermctl/itc-internet.nft
+UNDO=fermctl-firewall-undo
+
+usage() {
+	cat <<-END
+	sudo fermctl-net firewall try     load the firewall for 5 minutes, then take it away again
+	sudo fermctl-net firewall keep    keep it, now and at every start
+	sudo fermctl-net firewall off     take it away, now and at every start
+	sudo fermctl-net itc-internet on|off
+	sudo fermctl-net status
+	END
+	exit 2
+}
+
+[ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
+
+stop_undo() { systemctl stop "$UNDO.timer" "$UNDO.service" 2>/dev/null || true; }
+
+case "${1:-} ${2:-}" in
+"firewall try")
+	nft -c -f "$RULES"
+	stop_undo
+	systemd-run --quiet --unit="$UNDO" --on-active=300 /usr/sbin/nft delete table inet fermctl
+	nft -f "$RULES"
+	echo "The firewall is on for 5 minutes. Open a SECOND window and connect again."
+	echo "If that works:  sudo fermctl-net firewall keep     If not: wait, it goes away by itself."
+	;;
+"firewall keep")
+	nft -c -f "$RULES"
+	stop_undo
+	systemctl enable --quiet fermctl-firewall.service
+	systemctl restart fermctl-firewall.service
+	echo "The firewall is on, and will be at every start."
+	;;
+"firewall off")
+	stop_undo
+	systemctl disable --quiet fermctl-firewall.service
+	systemctl stop fermctl-firewall.service
+	nft delete table inet fermctl 2>/dev/null || true
+	echo "The firewall is OFF."
+	;;
+"itc-internet on")
+	echo 'add element inet fermctl internet_for { "wlan0" }' > "$INTERNET"
+	if nft list table inet fermctl >/dev/null 2>&1; then nft -f "$RULES"; fi
+	echo "The ITC's network may reach the internet, and not the home network."
+	;;
+"itc-internet off")
+	echo '# The ITC has no internet and no name server.' > "$INTERNET"
+	if nft list table inet fermctl >/dev/null 2>&1; then nft -f "$RULES"; fi
+	echo "The ITC's network has no internet."
+	;;
+"status ")
+	if nft list table inet fermctl >/dev/null 2>&1; then echo "firewall: on"; else echo "firewall: OFF"; fi
+	if systemctl is-active --quiet "$UNDO.timer"; then echo "firewall: on trial, goes away within 5 minutes unless kept"; fi
+	if grep -q '^add element' "$INTERNET"; then echo "ITC internet: on"; else echo "ITC internet: off"; fi
+	echo "devices on the ITC's network:"
+	ip -4 neigh show dev wlan0 | sed 's/^/  /'
+	;;
+*) usage ;;
+esac

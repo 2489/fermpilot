@@ -1,0 +1,165 @@
+#!/bin/bash
+# The page's door: certificates and the devices that may enter. Installed as /usr/local/sbin/fermctl-page:  sudo fermctl-page
+set -euo pipefail
+
+TLS=/etc/fermctl/tls
+CONF=/etc/fermctl/page-nginx.conf
+LINK=/etc/nginx/conf.d/fermctl.conf
+SOON=$((60 * 86400))
+
+usage() {
+	cat <<-END
+	sudo fermctl-page                  how the page is, who may enter, who was refused
+	sudo fermctl-page take [FOLDER]    take in certificates made on the laptop (from ~/for-the-pi unless told otherwise)
+	sudo fermctl-page withdraw NAME    this device may not enter any more, from now on
+	sudo fermctl-page close            nobody may enter, until:  sudo fermctl-page open
+	END
+	exit 2
+}
+
+[ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
+umask 077
+trap 'rm -rf "$TLS.new"' EXIT
+stop() { echo "STOPPED: $1"; exit 1; }
+home_of_user() { getent passwd "${SUDO_USER:-root}" | cut -d: -f6; }
+good_name() { [[ "$1" =~ ^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$ ]]; }
+names() { openssl x509 -in "$1" -noout -ext subjectAltName | grep -o 'DNS:[a-z0-9.-]*' | cut -d: -f2; }
+common_name() { openssl x509 -in "$1" -noout -subject -nameopt multiline | sed -n 's/^ *commonName *= //p'; }
+until_day() { date -d "$(openssl x509 -in "$1" -noout -enddate | cut -d= -f2)" +%F; }
+is_open() { [ -e "$LINK" ]; }
+
+# What nginx and the page read, made from the certificates in the folder $1
+write_lists() {
+	local cert name
+	echo "server_name $(names "$1/server.crt" | paste -sd' ');" > "$1/names.conf"
+	echo "NAMES=$(names "$1/server.crt" | sed 's/^/--name /' | paste -sd' ')" > "$1/page.env"
+	for cert in "$1"/devices/*.crt; do
+		name="$(basename "$cert" .crt)"
+		echo "$(openssl x509 -in "$cert" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d : | tr A-F a-f) \"$name\";"
+	done > "$1/devices.map"
+}
+
+# Puts the folder $1 in the place of the present one, and back again if nginx does not take it
+put_in_place() {
+	rm -rf "$TLS.old"
+	[ ! -d "$TLS" ] || mv "$TLS" "$TLS.old"
+	mv "$1" "$TLS"
+	if is_open && ! nginx -t -q; then
+		rm -rf "$TLS"
+		[ ! -d "$TLS.old" ] || mv "$TLS.old" "$TLS"
+		stop "nginx does not accept this (above). It goes on as before"
+	fi
+	rm -rf "$TLS.old"
+}
+
+open_door() {
+	[ -s "$TLS/server.crt" ] || stop "there are no certificates yet: docs/access.md"
+	rm -f /etc/nginx/sites-enabled/default
+	ln -sfn "$CONF" "$LINK"
+	if ! nginx -t -q; then rm -f "$LINK"; stop "nginx does not accept its settings (above). The page is closed"; fi
+	systemctl enable --quiet nginx.service
+	systemctl restart fermctl-page.service
+	# a reload lets nobody wait, but does not open a port that is new
+	systemctl restart nginx.service
+}
+
+take() {
+	local from="${1:-$(home_of_user)/for-the-pi}" new="$TLS.new" cert old name added=""
+	[ -d "$from" ] || stop "no folder $from. Copy it from the laptop first: docs/access.md"
+	shopt -s nullglob
+	rm -rf "$new"
+	install -d -m 700 "$new" "$new/devices" "$new/withdrawn"
+	if [ -d "$TLS" ]; then cp -a "$TLS/." "$new/"; fi
+
+	[ -s "$from/ca.crt" ] || stop "$from has no ca.crt"
+	if [ -s "$new/ca.crt" ] && ! cmp -s "$from/ca.crt" "$new/ca.crt"; then
+		echo "Another authority than before: the devices of the old one are taken off the list."
+		for cert in "$new"/devices/*.crt; do mv "$cert" "$new/withdrawn/$(basename "$cert" .crt)-$(date +%Y%m%d-%H%M%S).crt"; done
+		rm -f "$new/server.crt" "$new/server.key"
+	fi
+	install -m 600 "$from/ca.crt" "$new/ca.crt"
+	if [ -e "$from/server.crt" ] || [ -e "$from/server.key" ]; then
+		openssl verify -CAfile "$new/ca.crt" -purpose sslserver "$from/server.crt" >/dev/null || stop "server.crt is not of this authority, or not valid now"
+		[ "$(openssl x509 -in "$from/server.crt" -noout -pubkey)" = "$(openssl pkey -in "$from/server.key" -pubout)" ] || stop "server.key does not belong to server.crt"
+		[ -n "$(names "$from/server.crt")" ] || stop "server.crt has no name in it"
+		install -m 600 "$from/server.crt" "$from/server.key" "$new/"
+	fi
+	[ -s "$new/server.crt" ] || stop "$from has no certificate for the Pi (server.crt)"
+	for cert in "$from"/devices/*.crt; do
+		name="$(basename "$cert" .crt)"
+		good_name "$name" || stop "'$name' is no name for a device"
+		openssl verify -CAfile "$new/ca.crt" -purpose sslclient "$cert" >/dev/null || stop "the certificate of $name is not of this authority, or not valid now"
+		[ "$(common_name "$cert")" = "$name" ] || stop "the certificate in $name.crt is made out to '$(common_name "$cert")'"
+		for old in "$new"/withdrawn/*.crt; do
+			if cmp -s "$cert" "$old"; then echo "NOT taken in: this certificate of $name was withdrawn. Make a new one: python tools/certs.py device $name"; continue 2; fi
+		done
+		[ ! -e "$new/devices/$name.crt" ] || cmp -s "$cert" "$new/devices/$name.crt" || echo "$name had another certificate, which does not open the page any more."
+		install -m 600 "$cert" "$new/devices/$name.crt"
+		added="$added $name"
+	done
+	write_lists "$new"
+	put_in_place "$new"
+	# It held the Pi's secret key, which has no business in a home folder
+	rm -f "$from/ca.crt" "$from/server.crt" "$from/server.key" "$from"/devices/*.crt
+	rmdir "$from/devices" "$from" 2>/dev/null || true
+	echo "Taken in.${added:+ May enter now:$added.} They are no longer in $from."
+}
+
+withdraw() {
+	if ! good_name "$1" || [ ! -e "$TLS/devices/$1.crt" ]; then stop "there is no device '$1' on the list: $(devices | paste -sd' ')"; fi
+	rm -rf "$TLS.new"
+	cp -a "$TLS" "$TLS.new"
+	mv "$TLS.new/devices/$1.crt" "$TLS.new/withdrawn/$1-$(date +%Y%m%d-%H%M%S).crt"
+	shopt -s nullglob
+	write_lists "$TLS.new"
+	put_in_place "$TLS.new"
+	# restart, not reload: a reload would let a connection that is open live on for a while
+	if is_open; then systemctl restart nginx.service; fi
+	echo "$1 may not enter any more. Its certificate cannot come back; it can be given a new one."
+}
+
+devices() { find "$TLS/devices" -name '*.crt' -printf '%f\n' 2>/dev/null | sed 's/\.crt$//' | sort; }
+
+show() {
+	local name
+	if ! is_open; then echo "Page      CLOSED$([ -s "$TLS/server.crt" ] || echo ": no certificates yet, see docs/access.md")"
+	else echo "Page      $(names "$TLS/server.crt" | sed 's|.*|https://&/|' | paste -sd' ')"; fi
+	echo "Programs  nginx $(systemctl is-active nginx.service || true), page $(systemctl is-active fermctl-page.service || true)"
+	[ -s "$TLS/server.crt" ] || return 0
+	echo "Pi        its certificate is good until $(until_day "$TLS/server.crt")"
+	echo "Devices   $(devices | wc -l) may enter"
+	for name in $(devices); do echo "  $name, until $(until_day "$TLS/devices/$name.crt")"; done
+	echo "Refused   the last ones, today and yesterday"
+	{ cat /var/log/nginx/fermctl.log.1 /var/log/nginx/fermctl.log 2>/dev/null || true; } | awk '$NF == 403' | tail -5 | sed 's/^/  /'
+}
+
+# For fermctl-check: PASS and FAIL lines, and how many failed
+check() {
+	local bad=0 name cert code
+	say() { if [ "$1" = 0 ]; then echo "PASS  page: $2"; else echo "FAIL  page: $2"; bad=$((bad + 1)); fi; }
+	yes() { local what="$1"; shift; if "$@" >/dev/null 2>&1; then say 0 "$what"; else say 1 "$what"; fi; }
+	yes "its program runs, and will at every start" eval 'systemctl is-active fermctl-page && systemctl is-enabled fermctl-page'
+	if ! is_open; then echo "NOTE  page: closed, nobody can enter"; exit "$bad"; fi
+	yes "nginx runs, and will at every start" eval 'systemctl is-active nginx && systemctl is-enabled nginx'
+	for name in $(names "$TLS/server.crt"); do
+		code="$(curl -s -m 10 -o /dev/null -w '%{http_code}' -H "Host: $name" http://127.0.0.1:8765/api/now || true)"
+		yes "answers nginx as $name (${code})" test "$code" = 200
+		code="$(curl -s -m 10 -o /dev/null -w '%{http_code}' --noproxy "$name" --cacert "$TLS/ca.crt" --resolve "$name:443:127.0.0.1" "https://$name/api/now" || true)"
+		yes "HTTPS good, and without a certificate refused (${code})" test "$code" = 403
+	done
+	yes "the Pi's certificate good until $(until_day "$TLS/server.crt")" openssl x509 -in "$TLS/server.crt" -noout -checkend "$SOON"
+	yes "$(devices | wc -l) on the list of devices" test -n "$(devices)"
+	for name in $(devices); do yes "$name, good until $(until_day "$TLS/devices/$name.crt")" openssl x509 -in "$TLS/devices/$name.crt" -noout -checkend "$SOON"; done
+	yes "the secret key readable by the system only" test "$(stat -c '%U %a' "$TLS" "$TLS/server.key" | paste -sd' ')" = "root 700 root 600"
+	exit "$bad"
+}
+
+case "${1:-}" in
+"") show ;;
+take) take "${2:-}"; open_door; echo; show ;;
+withdraw) [ $# = 2 ] || usage; withdraw "$2" ;;
+open) open_door; echo "The page is open to the devices on the list." ;;
+close) rm -f "$LINK"; systemctl disable --quiet --now nginx.service; echo "The page is closed. The logger goes on." ;;
+check) check ;;
+*) usage ;;
+esac

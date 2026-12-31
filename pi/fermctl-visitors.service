@@ -1,0 +1,51 @@
+# Makes the copy for visitors: reads the database, has no network. Started by fermctl-visitors-send.service, before it.
+[Unit]
+Description=Copy for visitors
+After=fermctl.service
+
+[Service]
+Type=oneshot
+User=fermctl
+UMask=0022
+WorkingDirectory=/opt/fermctl/app
+Environment=FERMCTL_HOME=/var/lib/fermctl
+RuntimeDirectory=fermctl-visitors
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+ExecStart=/opt/fermctl/venv/bin/python -m fermctl.visitors
+TimeoutStartSec=120
+# systemd's own words would be four lines a minute; warnings and faults still come
+LogLevelMax=notice
+# ... among them what the program says
+SyslogLevel=warning
+LimitCORE=0
+
+# After the logger and the page in everything
+Nice=10
+CPUWeight=20
+OOMScoreAdjust=700
+MemoryMax=300M
+
+# It writes the copy and nothing else. SQLite needs its shared index to read beside the logger; the database itself is closed to it
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ReadOnlyPaths=/var/lib/fermctl
+ReadWritePaths=-/var/lib/fermctl/fermctl.db-shm
+InaccessiblePaths=-/var/lib/fermctl/itc.json
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native

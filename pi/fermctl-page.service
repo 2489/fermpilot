@@ -1,0 +1,59 @@
+# The page's program, for nginx only. Installed as /etc/systemd/system/fermctl-page.service by pi/install.sh.
+[Unit]
+Description=Page of the fermentation controller
+After=local-fs.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+User=fermctl
+StateDirectory=fermctl
+StateDirectoryMode=0750
+UMask=0027
+WorkingDirectory=/opt/fermctl/app
+Environment=FERMCTL_HOME=/var/lib/fermctl
+# The names in the Pi's certificate, written by fermctl-page
+Environment=NAMES=
+EnvironmentFile=-/etc/fermctl/tls/page.env
+ExecStart=/opt/fermctl/venv/bin/python -m fermctl.web $NAMES
+
+Restart=always
+RestartSec=5
+RestartSteps=4
+RestartMaxDelaySec=60
+WatchdogSec=60
+TimeoutStopSec=10
+TimeoutAbortSec=10
+LimitCORE=0
+
+# The logger comes first: this one waits for it, and goes first when memory is short
+Nice=5
+CPUWeight=50
+OOMScoreAdjust=500
+MemoryMax=400M
+
+# It talks to this machine only, and never sees the ITC's key
+IPAddressDeny=any
+IPAddressAllow=localhost
+InaccessiblePaths=-/var/lib/fermctl/itc.json
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

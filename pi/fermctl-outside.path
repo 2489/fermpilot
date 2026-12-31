@@ -1,0 +1,9 @@
+# The off switch on the page (FC-237). The page's program has no rights over Tailscale: it leaves a file, and this sees it.
+[Unit]
+Description=Off switch for the access from outside
+
+[Path]
+PathExists=/var/lib/fermctl/outside-off
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+__pycache__/
+.venv/
+*.egg-info/
+bench-results/
+# The ITC's key and the certificates live outside this folder (~/.fermctl); these lines are a second fence.
+itc.json
+*.key
+*.pem
+*.p12
+*.pfx

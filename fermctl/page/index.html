@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>FermPilot</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="brewcalc.css">
+<link rel="stylesheet" href="page.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<div id="app">
+  <header id="bar">
+    <div class="bar1">
+      <span class="brand">FERMPILOT</span>
+      <span id="simulated" class="chip vis" title="Made-up readings, not the ITC's" hidden>simulator</span>
+      <select id="pick" class="in" aria-label="Log"></select>
+      <div class="grp" role="group" aria-label="Logs">
+        <button id="new" title="Name a stretch of the readings: from now on, or from a time that has been">New log…</button>
+        <button id="everything" title="The whole database, and every log as files, in one zip">Download everything</button>
+      </div>
+      <span class="right"><button id="outside" class="engine" title="The access from outside the home" hidden></button><button id="engine" class="engine" title="The logger, the clock and the nightly copies">Logger: …</button></span>
+    </div>
+  </header>
+  <div id="notes" aria-live="polite"></div>
+  <main>
+    <div id="readout" aria-label="Now"></div>
+    <div id="view"></div>
+    <section class="card" id="programme"></section>
+    <div id="under"></div>
+    <section class="card" id="logs"></section>
+    <section class="card" id="settings"></section>
+  </main>
+</div>
+<script type="module" src="page.js"></script>
+</body>
+</html>

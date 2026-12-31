@@ -1,0 +1,56 @@
+#!/usr/sbin/nft -f
+# Firewall of the fermentation controller (FC-225, 228). Installed as /etc/fermctl/firewall.nft.
+# One table of our own. NetworkManager keeps its table (NAT for the ITC's network) beside it, so nothing
+# here may say "flush ruleset". A packet must pass both.
+
+table inet fermctl
+delete table inet fermctl
+
+define private4 = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 }
+
+table inet fermctl {
+	# Holds wlan0 while the ITC may reach the internet; empty while it may not (fermctl-net itc-internet).
+	set internet_for {
+		type ifname
+	}
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iif "lo" accept
+		ct state invalid drop
+		ct state established,related accept
+
+		# Home network, by cable: SSH, HTTPS, ping, the .local name, and what IPv6 and DHCP need
+		iifname "eth0" ip saddr $private4 tcp dport { 22, 443 } accept
+		iifname "eth0" ip6 saddr fe80::/10 tcp dport { 22, 443 } accept
+		iifname "eth0" ip saddr $private4 icmp type echo-request accept
+		iifname "eth0" meta l4proto ipv6-icmp accept
+		iifname "eth0" udp dport { 68, 546, 5353 } accept
+
+		# From outside, through Tailscale's private network (docs/outside.md): the page and nothing else. SSH stays at home
+		iifname "tailscale0" ip saddr 100.64.0.0/10 tcp dport 443 accept
+		iifname "tailscale0" ip6 saddr fd7a:115c:a1e0::/48 tcp dport 443 accept
+
+		# The ITC's own network: an address, names while it has internet, and its announcements
+		iifname "wlan0" udp dport 67 accept
+		iifname @internet_for meta l4proto { tcp, udp } th dport 53 accept
+		iifname "wlan0" udp dport { 6666, 6667, 7000 } accept
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		# First, so that switching the internet off also ends connections that are open
+		iifname "wlan0" iifname != @internet_for drop
+		iifname "wlan0" ip daddr $private4 drop
+		iifname "wlan0" oifname "eth0" meta nfproto ipv4 accept
+		oifname "wlan0" ct state established,related accept
+	}
+
+	chain output {
+		type filter hook output priority filter; policy accept;
+		# Nothing on the Pi may ask the router to open a port: UPnP, and NAT-PMP with PCP. The counter tells who tried
+		udp dport { 1900, 5351 } counter drop
+	}
+}
+
+include "/etc/fermctl/itc-internet.nft"

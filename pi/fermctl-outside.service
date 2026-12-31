@@ -1,0 +1,8 @@
+# Can only switch off, never on. While that fails the file stays, and this is started again.
+[Unit]
+Description=Switch the access from outside off, as asked on the page
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fermctl-outside off-by-page

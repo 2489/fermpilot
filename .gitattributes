@@ -1,0 +1,2 @@
+# The Pi reads these files as they are: Unix line ends, also in a Windows working copy.
+* text=auto eol=lf

@@ -1,0 +1,12 @@
+# Every minute it is looked whether a copy for visitors is due; sent it is every 15 min, or at once when the choice has changed (FC69).
+[Unit]
+Description=Copy for visitors, every minute a look
+
+[Timer]
+OnBootSec=90
+OnUnitInactiveSec=60
+AccuracySec=5
+Unit=fermctl-visitors-send.service
+
+[Install]
+WantedBy=timers.target

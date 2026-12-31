@@ -1,0 +1,51 @@
+# Sends the copy for visitors: has the network and the secret, cannot read the database. Started by fermctl-visitors.timer.
+[Unit]
+Description=Copy for visitors, on its way
+# Wanted, not required: if it fails there is no new copy, and so nothing to send
+Wants=fermctl-visitors.service
+After=fermctl-visitors.service
+ConditionPathExists=/etc/fermctl/visitors.key
+
+[Service]
+Type=oneshot
+User=fermctl-send
+UMask=0022
+WorkingDirectory=/opt/fermctl/app
+StateDirectory=fermctl-visitors
+StateDirectoryMode=0755
+LoadCredential=visitors.key:/etc/fermctl/visitors.key
+# Only a copy that has not gone out yet. One that failed is tried again a minute later
+ExecCondition=/usr/bin/test /run/fermctl-visitors/copy.json -nt /var/lib/fermctl-visitors/sent
+ExecStart=/opt/fermctl/venv/bin/python -m fermctl.send
+TimeoutStartSec=90
+LogLevelMax=notice
+# ... among them what the program says
+SyslogLevel=warning
+LimitCORE=0
+
+Nice=10
+CPUWeight=20
+OOMScoreAdjust=700
+MemoryMax=150M
+
+# Neither the logger's data nor the certificates, and no way to the ITC's network or to the devices in the private one
+InaccessiblePaths=/var/lib/fermctl -/etc/fermctl/tls
+IPAddressDeny=10.42.7.0/24 100.64.0.0/10 fd7a:115c:a1e0::/48
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ProtectSystem=strict
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native

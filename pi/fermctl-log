@@ -1,0 +1,14 @@
+#!/bin/bash
+# What the logger has done, and its few settings. Installed as /usr/local/sbin/fermctl-log:  sudo fermctl-log
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
+
+if [ "${1:-} ${2:-}" = "use itc" ]; then
+	# The bench tests keep the ITC's address and key in the user's home; the service has a copy of its own.
+	from="$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)/.fermctl/itc.json"
+	[ -s "$from" ] || { echo "No $from: the bench tests make it (docs/bench.md). Nothing changed."; exit 1; }
+	install -o fermctl -g fermctl -m 600 "$from" /var/lib/fermctl/itc.json
+	systemctl try-restart fermctl-page.service      # so that this file, too, is hidden from the page
+fi
+cd /opt/fermctl/app
+exec runuser -u fermctl -- env FERMCTL_HOME=/var/lib/fermctl /opt/fermctl/venv/bin/python -m fermctl.logbook "$@"
