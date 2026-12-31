@@ -46,6 +46,8 @@ Where a sheet says *the Hub*, it means your router; `192.168.0.1` is its usual a
 
 Do one step after the other, and go on only when a sheet ends as it says. The *Results* tables in the sheets are the author's own.
 
+Some sheets mention **[BrewCalc](https://www.wild-brewing.com/tools/brewcalc/)**, the author's brewing calculator: it runs in the browser, and can give FermPilot a beer's temperature plan and take its readings afterwards. You do not need it.
+
 | Step | Sheet | What it gives you | Skip |
 |---|---|---|---|
 | 1 | [The page on the laptop](docs/page.md) | A look at FermPilot with made-up readings, before you buy or change anything | Sections 3 and 4, unless you use BrewCalc |
