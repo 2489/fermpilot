@@ -3,6 +3,13 @@
 A Raspberry Pi that logs an Inkbird ITC-308-WIFI and moves its set point to follow a temperature programme: ramps, holds, and limits that only guard one side. You run it from one web page, at home or away. The Inkbird keeps the
 control: if the Pi stops, it goes on with the last values that it was given.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/page-dark.webp">
+  <img src="docs/images/page-light.webp" alt="FermPilot's page with its demo beer: the figures of this moment, and the temperature graph of three weeks" width="900">
+</picture>
+
+*The page, with the made-up readings of its demo.* [See it on your own computer](#see-it-without-any-hardware), without any hardware.
+
 - **[User guide](https://www.wild-brewing.com/tools/fermpilot/)**: what it is, with drawings, and how to use it.
 - **[Installation guide](INSTALL.md)**: what you need, and every step from an empty card to the first programme.
 - **[Commands](docs/commands.md)**: a new version, clearing readings, a dead card, a lost laptop, putting the Pi away.

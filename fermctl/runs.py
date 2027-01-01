@@ -7,7 +7,7 @@ Nothing in here talks to the ITC. It changes what is in the database, and the lo
 import json
 
 from .logs import Refused
-from .programme import LIMITS, NAMES, SETTINGS, Wrong, checked, cut, first_jump, hours, later_jumps, locate, ramp_from, read_design, seconds, target
+from .programme import LIMITS, NAMES, SETTINGS, Wrong, alarms_met, checked, cut, first_jump, hours, later_jumps, locate, ramp_from, read_design, seconds, target
 from .settings import FIXED, LIST, changed as with_other, current, differences
 from .settings import Wrong as WrongSetting
 from .store import WAITS, Store
@@ -94,6 +94,7 @@ class Runs:
         held = [side for side, c in (("heating", heat), ("cooling", cool)) if c is not None and c >= HELD_OFF_C]
         release = self.store.one("SELECT t, state, why FROM command WHERE device_id = ? AND kind = 'release' ORDER BY id DESC LIMIT 1", d)
         return {"run": self._run(r, now) if r else None, "held_off": held, "limits": bool(self.device["limits"]),
+                "alarms": list(a) if (a := self.store.alarms(d)) else None,
                 "release": dict(release) if release and now is not None and now - release["t"] < 3600 else None}
 
     def ran(self, device_id: int, t0: int, t1: int) -> list[dict]:
@@ -147,6 +148,7 @@ class Runs:
             at = r["paused_t"] or r["ended_t"]
             i, t0, _ = locate(steps, r["step"], r["step_t0"], at)
             ran = [*steps[:i], cut(steps[i], r["from_c"] if i == r["step"] else ramp_from(steps, i, r["start_c"]), t0, at)]
+        out["alarms"] = list(self._alarms(steps, i, r["start_c"]).values()) if r["state"] in ("running", "paused") else []
         out["ran"] = [s for s in ran if s["h"] is None or s["h"] >= 0.1]
         out["commands"] = [dict(c) for c in self.store.all(
             "SELECT t, step, kind, state, beer_c, set_c, heat_diff, cool_diff, got_set_c, why FROM command WHERE run_id = ? ORDER BY id DESC LIMIT ?", r["id"], SHOWN)]
@@ -172,13 +174,24 @@ class Runs:
             raise Refused("The ITC does not answer. Try again when it does.", 409)
         return last["temp_c"], self.settings(last)[0]
 
-    def _sure(self, steps: list, i: int, jumps: dict, sure: bool, before: list = (), known=()) -> list[int]:
+    def _alarms(self, steps: list, i: int, start_c: float | None) -> dict[int, str]:
+        return alarms_met(steps, i, self.store.alarms(self.device["id"]), self.set_now.heat_diff_c, self.set_now.cool_diff_c, start_c)
+
+    def _new_alarms(self, steps: list, i: int, before: list) -> dict[int, str]:
+        """Of a programme that is changed: only steps that were not there before. The others he has been told of, or sees on the card."""
+        there = {(s["kind"], s["c"]) for s in before}
+        return {n: text for n, text in self._alarms(steps, i, None).items() if (steps[n]["kind"], steps[n]["c"]) not in there}
+
+    def _sure(self, steps: list, i: int, jumps: dict, sure: bool, before: list = (), known=(), alarms: dict | None = None) -> list[int]:
         """The steps whose jump the author knows of (FC-220). Asks if there is one that he has not been told of. known: those
-        that he has confirmed in the steps `before`, as they were until now."""
+        that he has confirmed in the steps `before`, as they were until now. alarms: what alarms_met says, asked about in the same
+        breath, because one yes answers both (FC104)."""
         told = {(before[n - 1]["c"], *before[n].values()) for n in known if 0 < n < len(before)}
         new = {n: text for n, text in sorted(jumps.items()) if n == i or (steps[n - 1]["c"], *steps[n].values()) not in told}
-        if new and not sure:
-            raise Refused(f"The set point would move by more than {self.set_now.jump_c:g} °C at once: " + "; ".join(new.values()) + ".", 409, jumps=list(new.values()))
+        if (new or alarms) and not sure:
+            said = ([f"The set point would move by more than {self.set_now.jump_c:g} °C at once: " + "; ".join(new.values()) + "."] if new else []) \
+                + (["The ITC would sound its alarm: " + "; ".join(alarms.values()) + "."] if alarms else [])
+            raise Refused(" ".join(said), 409, **({"jumps": list(new.values())} if new else {}), **({"alarms": list(alarms.values())} if alarms else {}))
         return sorted(jumps)
 
     def _now_jump(self, steps: list, i: int, wanted: float | None) -> dict:
@@ -217,7 +230,7 @@ class Runs:
         if over:
             raise Refused("It would be over by now: the start is too long ago.")
         jumps = later_jumps(p["steps"], i, self.set_now.jump_c) | self._now_jump(p["steps"], i, self._wanted(p["steps"], i, t0, max(at, now), p["start_c"]))
-        sure = self._sure(p["steps"], i, jumps, body.get("sure") is True)
+        sure = self._sure(p["steps"], i, jumps, body.get("sure") is True, alarms=self._alarms(p["steps"], i, p["start_c"]))
         with self.store.tx():
             if there := self.store.present_run(self.device["id"]):
                 raise Refused(f"{there['name']} is {there['state']}. Stop it first.", 409)
@@ -301,7 +314,7 @@ class Runs:
         sure, known = body.get("sure") is True, json.loads(run["sure"])
         if not over and (new[0]["kind"], new[0]["c"]) == (old["kind"], old["c"]) and (same_end or old["kind"] != "ramp"):
             after = [*steps[:i], old | {"h": old["h"] if same_end else None if ends is None else hours(ends - t0)}, *new[1:]]
-            told = self._sure(after, i, later_jumps(after, i, self.set_now.jump_c), sure, steps, known)
+            told = self._sure(after, i, later_jumps(after, i, self.set_now.jump_c), sure, steps, known, self._new_alarms(after, i, steps[i:]))
             columns = {"sure": json.dumps(sorted({*(n for n in known if n <= i), *told}))}
         else:
             before = [] if waits else self._past(run, steps, i, t0, base, over)
@@ -309,7 +322,7 @@ class Runs:
             jumps = later_jumps(after, n, self.set_now.jump_c)
             if run["state"] == "running" and not waits:
                 jumps |= self._now_jump(after, n, None if after[n]["kind"] == "ramp" else after[n]["c"])
-            told = self._sure(after, n, jumps, sure, steps, known)
+            told = self._sure(after, n, jumps, sure, steps, known, self._new_alarms(after, n, steps[i:]))
             columns = {"step": n, "step_t0": base, "from_c": None, "taken": 0, "failed": 0, "slow_t": None, "slow_c": None, "sure": json.dumps(told)}
             if not waits:                             # a first ramp that is changed starts where the set point is, like any other
                 columns["start_c"] = run["start_c"] if n else None

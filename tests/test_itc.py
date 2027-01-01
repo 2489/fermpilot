@@ -137,5 +137,29 @@ class Writing(unittest.TestCase):
         self.assertEqual(in_order(itc.read(), Values(18.0, 0.3, 0.3)), [])
 
 
+class Alarms(unittest.TestCase):
+    """AH and AL, the ITC's own: read, and never written (FC-219, FC104)."""
+
+    def test_read_from_either_layout(self):
+        for layout, dp in (("esphome", MAP_ESPHOME), ("adrycapy", MAP_ADRYCAPY)):
+            unit, _, itc = pair(dp, behaviour=Behaviour(dp_layout=layout))
+            unit.hand_set(alarm_low=-5, alarm_high=30)
+            self.assertEqual((itc.read().alarm_low, itc.read().alarm_high), (-5.0, 30.0))
+
+    def test_what_makes_no_sense_is_not_shown(self):
+        for change in ({109: None}, {110: None}, {109: True}, {109: 50, 110: 300}, {109: 99999}):
+            unit, _, itc = pair()
+            good = unit.data_points
+            unit.data_points = lambda: good() | change
+            r = itc.read()
+            self.assertEqual((r.alarm_low, r.alarm_high, r.temp_c), (None, None, 18.0))
+
+    def test_there_is_no_way_to_write_them(self):
+        unit, driver, itc = pair()
+        self.assertEqual(set(Values.__dataclass_fields__), {"set_c", "heat_diff", "cool_diff"})
+        itc.write(Values(20.0, 1.0, 1.0))
+        self.assertFalse({n for dps in driver.writes for n in dps[1]} & {109, 110})
+
+
 if __name__ == "__main__":
     unittest.main()

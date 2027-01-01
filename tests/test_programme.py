@@ -5,7 +5,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from fermctl.programme import Wrong, checked, first_jump, from_plan, later_jumps, locate, ramp_from, read_design, target
+from fermctl.programme import Wrong, alarms_met, checked, first_jump, from_plan, later_jumps, locate, ramp_from, read_design, target
 
 H = 3600
 RECORDS = Path(__file__).parent.parent.parent / "wild-brewer"
@@ -130,6 +130,32 @@ class FromBrewCalc(unittest.TestCase):
                 text = f.read_text(encoding="utf-8")
                 plans = yaml.safe_load(text)["temp_profiles"]
                 self.assertEqual([p["steps"] for p in read_design(text)], [from_plan(k, v)["steps"] for k, v in plans.items()])
+
+
+class AlarmsMet(unittest.TestCase):
+    def met(self, *what, alarms=(5.0, 30.0), start_c=None, i=0):
+        return list(alarms_met([{"kind": k, "c": c, "h": h} for k, c, h in what], i, alarms, 0.3, 0.5, start_c))
+
+    def test_a_set_point_reaches_as_far_as_its_differences(self):
+        for c, met in ((5.4, []), (5.3, [0]), (5.0, [0]), (29.4, []), (29.5, [0])):
+            with self.subTest(c):
+                self.assertEqual(self.met(("hold", c, None)), met)
+
+    def test_a_limit_speaks_for_its_own_side(self):
+        self.assertEqual(self.met(("high", 5.2, None)), [])                       # it is not heated: no swing below the limit
+        self.assertEqual(self.met(("high", 5.0, None)), [0])
+        self.assertEqual(self.met(("high", 29.5, None)), [0])
+        self.assertEqual(self.met(("low", 5.3, None)), [0])
+        self.assertEqual(self.met(("low", 29.9, None)), [])
+
+    def test_from_the_present_step_on_and_the_start_of_a_first_ramp(self):
+        steps = ("hold", 4, 1), ("hold", 18, 1), ("hold", 3, None)
+        self.assertEqual(self.met(*steps), [0, 2])
+        self.assertEqual(self.met(*steps, i=1), [2])
+        self.assertEqual(self.met(("ramp", 18, 5), start_c=4.0), [0])
+
+    def test_nothing_is_said_when_the_alarms_are_not_known(self):
+        self.assertEqual(self.met(("hold", 4, None), alarms=None), [])
 
 
 if __name__ == "__main__":

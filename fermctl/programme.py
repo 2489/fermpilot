@@ -144,6 +144,25 @@ def later_jumps(steps: list, after: int, most: float = JUMP_C) -> dict[int, str]
     return out
 
 
+def alarms_met(steps: list, i: int, alarms: tuple | None, heat: float, cool: float, start_c: float | None = None) -> dict[int, str]:
+    """The steps from index i on in which the beer may come to an alarm of the ITC's own, in words. alarms: AL and AH; heat, cool: the differences,
+    by which the beer swings round a set point. Of a limit only its own side is known: how far the beer drifts on the other, nobody can say."""
+    out = {}
+    if alarms is None:
+        return out
+    low, high = alarms
+    for n in range(i, len(steps)):
+        s = steps[n]
+        ends = [s["c"]] + ([start_c] if n == 0 and s["kind"] == "ramp" and start_c is not None else [])
+        bottom = min(ends) - (0 if s["kind"] == "high" else heat)
+        top = max(ends) + (0 if s["kind"] == "low" else cool)
+        said = [f"down to {bottom:.1f} °C, and AL is {low:.1f}"] if bottom <= low + 1e-9 else []
+        said += [f"up to {top:.1f} °C, and AH is {high:.1f}"] if top >= high - 1e-9 else []
+        if said:
+            out[n] = f"step {n + 1}, {NAMES[s['kind']]} {s['c']:.1f} °C: the beer may go " + " and ".join(said)
+    return out
+
+
 COUNT = {2: "two", 3: "three", 4: "four", 5: "five"}
 
 

@@ -261,7 +261,7 @@ class Bench:
         ok = {"heat_diff", "cool_diff"} <= found.keys() and found["heat_diff"] != found["cool_diff"]
         if ok:
             dp = DpMap(heat_diff=found["heat_diff"], cool_diff=found["cool_diff"], delay=found.get("delay"),
-                       diffs_confirmed=True)
+                       diffs_confirmed=True, **{k: found[k] for k in ("alarm_high", "alarm_low") if k in found})
             taken = set(found.values())
             if 115 not in taken and str(first.get(115)) in ("0", "1", "2", "3"):
                 dp = replace(dp, output=115)

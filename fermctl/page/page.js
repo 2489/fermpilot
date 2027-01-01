@@ -115,7 +115,16 @@ function paintNow() {
       : cell("output", out, [h("span", { class: "dot" }), out], l.output_since ? `since ${clock(l.output_since)}, ${long(Math.max(0, t - l.output_since))}` : ""),
     ((c) => cell("programme", c[1], c[0], c[2]))(P.cell()),
     cell("last 24 h", null, n.day ? `${c1(n.day[0])}–${c1(n.day[1])}` : "–", n.day ? "°C, lowest and highest" : ""),
-    open ? cell("running log", null, `day ${Math.max(0, (t - open.t0) / DAY).toFixed(1)}`, open.name) : cell("running log", null, "none", `readings are kept for ${n.keep_days} days`));
+    open ? cell("running log", null, `day ${Math.max(0, (t - open.t0) / DAY).toFixed(1)}`, open.name) : cell("running log", null, "none", `readings are kept for ${n.keep_days} days`),
+    alarms(ok ? l.temp_c : null));
+}
+
+// The ITC's own alarms: read, and never written. beer: null without a reading, and then nobody knows whether it beeps.
+function alarms(beer) {
+  const cell = (cls, v, i) => h("div", { class: "cell", title: "AL and AH, as set at the ITC. They can be changed only there" }, h("span", { class: "k" }, "ITC alarms"), h("b", { class: cls }, v), h("i", {}, i));
+  if (!S.now.alarms) return cell(null, "–", "not read yet");
+  const [low, high] = S.now.alarms, at = beer === null ? "" : beer <= low ? "low" : beer >= high ? "high" : "";
+  return cell(at ? "gone" : null, `${low} to ${high}`, at ? `it beeps: ${c1(beer)} °C is too ${at}` : "°C, beeps when outside");
 }
 
 async function loggerDialog() {

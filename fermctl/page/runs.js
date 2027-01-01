@@ -24,9 +24,12 @@ export function programmes({ S, h, dialog, notice, get, post, here, box, unbox, 
   async function act(path, body = {}, yes = "Do it all the same", done = () => {}) {
     try { Object.assign(S.now, await post(path, body)); done(); paint(true); repaint(); return true; } catch (err) {
       if (err.said && err.said.moved) { E.edit = null; Object.assign(S.now, await get("now")); paint(true); repaint(); }
-      if (!err.said || !err.said.jumps) throw err;
-      dialog(`More than ${rules().jump_c} °C at once`, [h("p", { class: "part" }, "The set point would move:"), h("ul", {}, err.said.jumps.map((j) => h("li", {}, j))),
-        h("p", {}, "The ITC then heats or cools without a break until the beer is there.")], [[yes, () => act(path, { ...body, sure: true }, yes, done), "del"]]);
+      const { jumps, alarms } = err.said || {}, list = (x) => h("ul", {}, x.map((j) => h("li", {}, j)));
+      if (!jumps && !alarms) throw err;
+      dialog(jumps ? `More than ${rules().jump_c} °C at once` : "The ITC would beep", [
+        ...(jumps ? [h("p", { class: "part" }, "The set point would move:"), list(jumps), h("p", {}, "The ITC then heats or cools without a break until the beer is there.")] : []),
+        ...(alarms ? [h("p", { class: "part" }, `${jumps ? "The ITC would also" : "It would"} sound its own alarm:`), list(alarms), h("p", {}, "It goes on heating and cooling all the same. To keep it quiet, change AL or AH at the ITC first: this page cannot.")] : []),
+      ], [[yes, () => act(path, { ...body, sure: true }, yes, done), "del"]]);
       return true;
     }
   }
@@ -117,6 +120,7 @@ export function programmes({ S, h, dialog, notice, get, post, here, box, unbox, 
       paused ? h("p", { class: r.why === "failed" || r.why === "refused" ? "say alarm" : r.why === "you" ? "say" : "say warn" }, sayPause(r)) : null,
       !paused && r.failed ? h("p", { class: "say warn" }, `The ITC did not take the last ${r.failed === 1 ? "write" : `${r.failed} writes`}. After ${COUNT[rules().failures]} in a row the programme pauses.`) : null,
       !paused && r.slow_t ? h("p", { class: "say warn" }, `It was out of control for a while, so it catches up at ${rules().slow_c_h} °C an hour at most: since ${clock(r.slow_t)}. The programme wants ${c1(r.target_c)} °C, the set point is ${ok ? c1(l.set_c) : "–"}.`) : null,
+      r.alarms.length ? h("p", { class: "say" }, `The ITC may beep at ${r.alarms.join("; ")}. Heating and cooling go on. AL and AH are changed at the ITC itself.`) : null,
       r.waiting && !waits ? h("p", { class: "say" }, `Not written yet: ${[["set point", r.commands[0].set_c], ["heating difference", r.commands[0].heat_diff], ["cooling difference", r.commands[0].cool_diff]].filter((x) => x[1] !== null).map((x) => `${x[0]} ${c1(x[1])} °C`).join(", ")}. It ${r.commands[0].why}.`) : null,
       ...(E.edit ? [] : [chart(parts, at, waits ? null : r.step, [], clockOf(r, now && now.h0)), h("table", { class: "tbl w steps" }, h("tr", {}, ["", "step", "for", "begins", "", ""].map((x, i) => h("th", { class: i === 1 ? "l" : i === 4 ? "fill l" : null }, x))), fold,
         r.steps.map((x, i) => { const p = parts.find((q) => q.i === i), m = p && slope(p);

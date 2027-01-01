@@ -281,6 +281,12 @@ class Store:
         self.db.execute("INSERT INTO event (boot_id, mono, t, device_id, kind, detail) VALUES (?, ?, ?, ?, ?, ?)",
                         (boot_id, round(mono, 1), t, device_id, kind, json.dumps(detail, ensure_ascii=False)))
 
+    def alarms(self, device_id: int) -> tuple[float, float] | None:
+        """The ITC's own AL and AH as last read, or None if they never were. Kept as an event when they change, not with every sample."""
+        r = self.one("SELECT detail FROM event WHERE device_id = ? AND kind = 'alarms' ORDER BY id DESC LIMIT 1", device_id)
+        d = json.loads(r["detail"]) if r else None
+        return (d["low"], d["high"]) if d and {"low", "high"} <= d.keys() else None
+
     # programmes ------------------------------------------------------------------------------
 
     def present_run(self, device_id: int) -> sqlite3.Row | None:
@@ -356,12 +362,12 @@ class Store:
                 " WHERE device_id = s.device_id AND s.t >= t0 AND (t1 IS NULL OR s.t <= t1)) ORDER BY t LIMIT ?)",
                 (cutoff, PURGE_AT_MOST)).rowcount
             self.db.execute(
-                "DELETE FROM event WHERE id IN (SELECT id FROM event e WHERE t < ? AND NOT EXISTS (SELECT 1 FROM log"
+                "DELETE FROM event WHERE id IN (SELECT id FROM event e WHERE t < ? AND kind <> 'alarms' AND NOT EXISTS (SELECT 1 FROM log"
                 " WHERE e.t >= t0 AND (t1 IS NULL OR e.t <= t1)) ORDER BY t LIMIT ?)", (cutoff, PURGE_AT_MOST))
             # Readings of a start whose clock was never set are older than the next start that has a time
             for table in ("sample", "event"):
                 self.db.execute(f"DELETE FROM {table} WHERE t IS NULL AND boot_id < "
-                                "(SELECT max(id) FROM boot WHERE zero_t < ?)", (cutoff,))
+                                "(SELECT max(id) FROM boot WHERE zero_t < ?)" + (" AND kind <> 'alarms'" if table == "event" else ""), (cutoff,))
         return gone
 
     def copies(self) -> list[Path]:

@@ -116,6 +116,51 @@ class Programmes(Web):
         self.assertEqual({r["target_c"] for r in rows if r["programme"] == "high"}, {"23.0"})
         json.dumps(aims)
 
+    # the ITC's own alarms (FC104) ------------------------------------------------------------
+
+    def hold(self, *steps, **more):
+        p = self.post("programmes", {"name": "Cold", "steps": [{"kind": k, "c": c, "h": h} for k, c, h in steps]})
+        return {"programme": p["id"]} | more
+
+    def set_alarms(self, low, high):
+        self.pi.unit.hand_set(alarm_low=low, alarm_high=high)
+        self.pi.run(2 * MIN)
+
+    def test_the_page_has_the_alarms_and_follows_a_hand_at_the_itc(self):
+        self.assertEqual(self.get("now")["alarms"], [-40.0, 100.0])
+        self.set_alarms(5, 30)
+        self.assertEqual(self.get("now")["alarms"], [5.0, 30.0])
+        self.assertEqual(len(self.pi.events("alarms")), 2)                        # kept when they change, and not with every reading
+        self.pi.run(HOUR)
+        self.assertEqual(len(self.pi.events("alarms")), 2)
+
+    def test_a_start_that_meets_an_alarm_is_asked_about(self):
+        self.set_alarms(15, 30)
+        body = self.hold(("hold", 18, 24), ("hold", 15.2, None))
+        asked = self.post("runs", body, 409)
+        self.assertEqual((len(asked["alarms"]), "jumps" in asked), (1, False))
+        self.assertIn("step 2, Hold 15.2 °C: the beer may go down to 14.9 °C, and AL is 15.0", asked["alarms"][0])
+        self.assertIsNone(self.get("now")["run"])
+        self.assertEqual(len(self.post("runs", body | {"sure": True})["run"]["alarms"]), 1)   # and it stays on the card
+
+    def test_one_question_for_a_jump_and_an_alarm(self):
+        self.set_alarms(5, 30)
+        asked = self.post("runs", self.hold(("hold", 4, None)), 409)
+        self.assertEqual((len(asked["jumps"]), len(asked["alarms"])), (1, 1))
+
+    def test_no_question_when_no_alarm_is_near(self):
+        self.set_alarms(5, 30)
+        self.assertEqual(self.post("runs", self.hold(("hold", 18, None)))["run"]["alarms"], [])
+
+    def test_a_change_asks_only_about_what_is_new(self):
+        self.set_alarms(15, 30)
+        run = self.post("runs", self.hold(("hold", 18, 24), ("hold", 15, None), sure=True))["run"]
+        body = {"step": 0, "step_t0": run["step_t0"], "present": {"kind": "hold", "c": 18, "ends": run["begins"][1] + HOUR}, "later": [{"kind": "hold", "c": 15, "h": None}]}
+        self.post(f"runs/{run['id']}/change", body)
+        body["later"] = [{"kind": "hold", "c": 14, "h": None}]
+        self.assertEqual(len(self.post(f"runs/{run['id']}/change", body | {"present": body["present"]}, 409)["alarms"]), 1)
+        self.assertEqual(self.get("now")["run"]["steps"][1]["c"], 15.0)
+
 
 if __name__ == "__main__":
     import unittest

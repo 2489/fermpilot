@@ -15,6 +15,7 @@ JUMP_C = 5.0                # the same
 WIDEST_C = (0.0, 40.0)      # no setting goes beyond these two
 WIDEST_JUMP_C = 10.0
 DIFF_C = (0.3, 15.0)        # the ITC's own range
+ALARMS_C = (-60.0, 130.0)   # what AL and AH can be at all: wider than any manual says
 SAME = 0.05                 # two values on a 0.1 grid are equal if closer than this
 
 
@@ -51,6 +52,8 @@ class DpMap:
     heating: int | None = None           # or two booleans
     cooling: int | None = None
     diffs_confirmed: bool = False
+    alarm_high: int | None = 109         # the ITC's own alarms, AH and AL. Every source agrees on these two; they are only read (FC104)
+    alarm_low: int | None = 110
 
 
 # ESPHome's device page; the dump in tinytuya issue 659 has the same shape (117 and 118 both 5, 115 "3").
@@ -73,6 +76,8 @@ class Reading:
     delay_min: int | None = None
     output: str | None = None            # "heating", "cooling", "off", or None if not known
     raw: dict = field(default_factory=dict, compare=False)
+    alarm_low: float | None = None       # AL: at or below it the ITC beeps
+    alarm_high: float | None = None      # AH: at or above it
 
 
 @dataclass(frozen=True)
@@ -160,9 +165,12 @@ class Itc:
             hot, cold = raw.get(dp.heating), raw.get(dp.cooling)
             if hot is not None and cold is not None:
                 output = "heating" if hot else "cooling" if cold else "off"
+        low, high = tenth(dp.alarm_low), tenth(dp.alarm_high)
+        if low is None or high is None or not ALARMS_C[0] <= low < high <= ALARMS_C[1]:
+            low = high = None                # one alone, or two that make no sense: rather nothing than a wrong word about an alarm
         delay = raw.get(dp.delay) if dp.delay is not None else None
         return Reading(self._clock.now(), tenth(dp.temp), tenth(dp.set_point), tenth(dp.heat_diff),
-                       tenth(dp.cool_diff), None if delay is None else int(delay), output, dict(raw))
+                       tenth(dp.cool_diff), None if delay is None else int(delay), output, dict(raw), low, high)
 
     # writing ---------------------------------------------------------------------------------
 

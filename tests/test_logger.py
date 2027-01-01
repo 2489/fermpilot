@@ -493,5 +493,16 @@ class Words(unittest.TestCase):
         self.assertIn("NOT SET YET", "\n".join(book.show(7)))
 
 
+class ItcAlarms(unittest.TestCase):
+    def test_they_outlive_the_old_readings_and_a_restart(self):
+        pi = Pi(self)
+        pi.run(5 * 60)
+        pi.store.purge(round(pi.world.now()) + 400 * 86400)
+        self.assertEqual(pi.store.alarms(pi.device), (-40.0, 100.0))
+        self.assertEqual(pi.store.one("SELECT count(*) FROM sample")[0], 0)
+        pi.run(5 * 60)
+        self.assertEqual(len(pi.events("alarms")), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -4,13 +4,6 @@ From a box of parts to a beer that follows a programme. This page says what you 
 
 How to use it afterwards: the [user guide](https://www.wild-brewing.com/tools/fermpilot/).
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/page-dark.webp">
-  <img src="docs/images/page-light.webp" alt="FermPilot's page with its demo beer: the figures of this moment, and the temperature graph of three weeks" width="900">
-</picture>
-
-*The page, with the made-up readings of its demo. Step 1 below shows it on your own computer, before you buy anything.*
-
 ## How it fits together
 
 <a href="https://www.wild-brewing.com/tools/fermpilot/#how-it-fits-together"><picture>
@@ -51,7 +44,7 @@ In PowerShell:
 
     PS> mkdir -Force "$env:USERPROFILE\Brewing"
     PS> cd "$env:USERPROFILE\Brewing"
-    PS> git clone --branch v1.0.1 https://github.com/2489/fermpilot.git fermentation-controller
+    PS> git clone --branch v1.1.0 https://github.com/2489/fermpilot.git fermentation-controller
 
 **Keep that folder and that name**: every sheet uses them, so its lines work as they stand. With another folder, change the first `cd` of each step.
 
@@ -71,7 +64,7 @@ Some sheets mention **[BrewCalc](https://www.wild-brewing.com/tools/brewcalc/)**
 | 2 | [The Pi](docs/pi-setup.md) | A Pi that starts by itself, lets only you in, and has a Wi-Fi network for the ITC | |
 | 3 | [The logger](docs/logger.md) | A reading every minute, still from a simulator, and proof that it survives power cuts | |
 | 4 | [The page on the Pi](docs/access.md) | `https://fermenter.local`, for your laptop alone | |
-| 5 | [Programmes](docs/programmes.md), sections 1 and 2 | A programme that runs on the simulator | In section 2 the installation, which is done. Sections 3 and 4 are about changes made on the way to this version |
+| 5 | [Programmes](docs/programmes.md), sections 1 and 2 | A programme that runs on the simulator | In section 2 the installation, which is done. Sections 3 to 5 are about changes made on the way to this version |
 | 6 | [The ITC, part 1](docs/bench.md) | The ITC paired, its key fetched, real readings. The Pi only reads, so beer may be on it | |
 | 7 | [The ITC, part 2](docs/bench.md) | Proof that **your** ITC takes what the Pi writes. On water, never on beer | |
 

@@ -80,6 +80,8 @@ class Logbook:
         out.append(f"Last      {said}; {when(r['t']) if r['t'] else 'time not known yet'}, {ago}")
         if run := self.programme():
             out.append(f"Programme  {in_words(run)}")
+        if alarms := self.store.alarms(d["id"]):
+            out.append(f"Alarms    the ITC beeps at {alarms[0]:g} °C and below (AL), and at {alarms[1]:g} °C and above (AH)")
         first = self._this_boot("min(mono)")[0]
         if first is not None:
             out.append(f"Start     first sample {long(first)} after power-up; the Pi has been up {long(self.mono)}")

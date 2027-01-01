@@ -32,7 +32,7 @@ Wait two minutes, then:
 
 You should see something like this:
 
-    Program   FermPilot 1.0.1
+    Program   FermPilot 1.1.0
     Logging   Simulator, every 1 min
     Last      18.1 °C, set 18.0, cooling; 2026-12-29 10:42:07, 12 s ago
     Start     first sample 16.2 h after power-up; the Pi has been up 16.3 h

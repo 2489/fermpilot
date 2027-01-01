@@ -121,6 +121,28 @@ On the Pi: *Download everything* and `sudo fermctl-log` first, then the installa
     pi$ sudo mv /opt/fermctl/old /opt/fermctl/app
     pi$ sudo systemctl start fermctl fermctl-page
 
+## 5. The ITC's own alarms (1.1.0)
+
+The ITC beeps when the beer is at **AL** or below, and at **AH** or above. Any of its buttons silences it; it goes on heating and cooling. FermPilot reads the two with every sample and shows them, and it cannot change them: that is done at the ITC.
+An ITC from the factory has -40 and 100 °C, and then never beeps.
+
+In the demo:
+
+| Do | You should see |
+|---|---|
+| Look at the top | *ITC alarms*: *-40 to 100* |
+| Make a programme with a hold at 15 °C and start it | No word about an alarm |
+
+On the Pi, with no beer that matters, after a new version (`commands.md`, section 2). Note AL and AH before you begin:
+
+| Do | You should see |
+|---|---|
+| Compare *ITC alarms* with AL and AH at the ITC | The same two |
+| Set AL at the ITC to 1 °C **below** the present temperature, wait two minutes | The new AL on the page. The ITC is quiet |
+| Make a programme with a hold 2 °C below the present temperature, *Start…*, *Start* | *The ITC would beep*, with the step and AL. **Cancel** |
+| Set AL to 1 °C **above** the present temperature, wait two minutes | The ITC beeps. On the page the figure is red, *it beeps: … °C is too low* |
+| Set AL and AH back to what they were | The old two on the page, no beep |
+
 ## Results
 
 | Check | Result | Date |
@@ -141,6 +163,10 @@ On the Pi: *Download everything* and `sudo fermctl-log` first, then the installa
 | 4. Pi: `fermctl-log` before and after: no gap *NOT EXPLAINED* | Pass | 29/12/2026 |
 | 4. Pi: on the bock, 23.1 and back to 23.0 with *Change…*, each on the ITC's display within a minute | Pass | 29/12/2026 |
 | 4. Pi: both differences on the *Settings* card, nothing written by the installation | Pass | 29/12/2026 |
+| 5. the demo, every line of the table | | |
+| 5. Pi: AL and AH on the page as at the ITC, and after a change there | | |
+| 5. Pi: the question before a start that meets AL | | |
+| 5. Pi: red, and the ITC beeps | | |
 
 ## What it does, and what it does not
 
@@ -157,6 +183,7 @@ On the Pi: *Download everything* and `sudo fermctl-log` first, then the installa
 - **The small steps of a ramp** wait also when the beer is so near that they would start the wrong side, the fridge on the way up or the mat on the way down, unless that side runs already. The page says so too.
 - **What you press happens at once**, but for the fridge's rest. More than 5 °C at once it asks about first. If such a step turns up that could not be known at the start, it pauses and waits for your yes.
 - Set points outside 1 to 35 °C are refused, whoever asks.
+- **The ITC's own alarms**, AL and AH, are read and never written. A start or a change that may take the beer to one of them is asked about first.
 - **These figures are settings**: 1 and 35 °C, 5 °C at once, 5 minutes of rest, 15 minutes, 0.5 °C an hour, three writes, 0.3 °C, 2 °C for a cold crash. This sheet gives the defaults. A narrower band holds the steps outside it at its edge; a
   smaller jump asks about the steps to come. A new heating or cooling difference goes to the ITC once, by itself and at once, also when no programme runs (after a limit only with *Back to full control…*); one that you set at the ITC is left alone after that.
 - A ramp, and catching up, never go by more than the jump at once: if waiting for the interval would make it more, the write comes sooner.

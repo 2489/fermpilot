@@ -1,5 +1,18 @@
 # Changes
 
+## 1.1.0
+
+The ITC has two alarms of its own, AL and AH: it beeps when the beer is at or beyond them. FermPilot now knows them. It reads them and never writes them, so they stay a warning that works without the Pi.
+
+- *ITC alarms*, a new figure at the top, shows the two temperatures, and says in red when the ITC beeps. `sudo fermctl-log` shows them too.
+- Before a programme starts or is changed, the page asks if one of its steps may take the beer to an alarm. It names the step, the temperature and the alarm. If the set point would also move by more than 5 °C at once, both are in one question.
+- A running programme that may come to an alarm says so in its card.
+- The picture of the page is now on the front page of the repository.
+
+Tried in the demo only so far, not on a real ITC: section 5 of `docs/programmes.md` has the steps.
+
+The database is the same as in 1.0.0, and nothing else has changed.
+
 ## 1.0.1
 
 - The top bar shows the version beside the name.

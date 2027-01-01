@@ -19,6 +19,7 @@ class Sampler:
         self.reading = None              # the answer of this sample, None if there was none
         row = store.one("SELECT link FROM sample WHERE device_id = ? ORDER BY id DESC LIMIT 1", device["id"])
         self.link = row["link"] if row else "ok"
+        self.alarms = store.alarms(device["id"])
 
     def tick(self, alive=lambda: None, stopping=lambda: False, wanted=lambda: (None, None)) -> str:
         """wanted: what the running programme wants now, kept with the sample."""
@@ -32,6 +33,9 @@ class Sampler:
             self.times.event("link_back" if link == "ok" else "link_lost", self.device["id"],
                              **({} if link == "ok" else {"link": link, "why": why}))
             log.warning("link: %s", "back" if link == "ok" else f"{link}: {why}")
+        if reading and reading.alarm_low is not None and (reading.alarm_low, reading.alarm_high) != self.alarms:
+            self.alarms = reading.alarm_low, reading.alarm_high
+            self.times.event("alarms", self.device["id"], low=reading.alarm_low, high=reading.alarm_high)
         self.link = link
         self.last = reading or self.last
         self.reading = reading
