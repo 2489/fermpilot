@@ -1,4 +1,5 @@
 /* What BrewCalc has no part for. Everything else is in brewcalc.css, copied from it. */
+.ver{font:11px var(--mono);color:var(--mute);margin-left:-8px}
 .right{margin-left:auto;display:flex;gap:14px;align-items:center}.right .engine{margin-left:0}
 #pick{max-width:340px}
 .engine.warn{color:var(--amber);border-color:var(--amber)}.engine.warn::after{content:" ▲"}

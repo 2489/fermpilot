@@ -20,6 +20,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest import mock
 
+from fermctl import __version__
 from fermctl import store as store_module
 from fermctl.demo import make
 from fermctl.logs import CANONICAL, FULL, Logs, Refused
@@ -94,6 +95,10 @@ class LogsAndNotes(Web):
         self.assertEqual(self.post(f"logs/{log['id']}", {"t1": None})["readings"], 241)
         self.pi.run(HOUR)
         self.assertGreater(self.get("logs")["logs"][0]["readings"], 298)          # an open log goes on by itself
+
+    def test_the_page_is_told_which_version_runs(self):
+        self.pi.run(HOUR)
+        self.assertEqual(self.get("now")["version"], __version__)
 
     def test_a_start_is_now_unless_said(self):
         self.pi.run(HOUR)

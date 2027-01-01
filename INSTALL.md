@@ -4,6 +4,23 @@ From a box of parts to a beer that follows a programme. This page says what you 
 
 How to use it afterwards: the [user guide](https://www.wild-brewing.com/tools/fermpilot/).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/page-dark.webp">
+  <img src="docs/images/page-light.webp" alt="FermPilot's page with its demo beer: the figures of this moment, and the temperature graph of three weeks" width="900">
+</picture>
+
+*The page, with the made-up readings of its demo. Step 1 below shows it on your own computer, before you buy anything.*
+
+## How it fits together
+
+<a href="https://www.wild-brewing.com/tools/fermpilot/#how-it-fits-together"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/parts-dark.webp">
+  <img src="docs/images/parts-light.webp" alt="Drawing: the Inkbird switches the fridge and the heating mat and talks to the Raspberry Pi over Wi-Fi; your computer opens the Pi's page at home, or away through Tailscale; a copy for visitors goes to your web site" width="900">
+</picture></a>
+
+Each box is a device or a program, and each numbered line is a connection. A padlock marks an encrypted one. The [user guide](https://www.wild-brewing.com/tools/fermpilot/#how-it-fits-together) has the same drawing with every line explained, and
+shows one part of it at a time.
+
 ## Before you decide
 
 - **It works with one controller only: the Inkbird ITC-308-WIFI.** Another model, also the ITC-308 without Wi-Fi, will not do.
@@ -34,7 +51,7 @@ In PowerShell:
 
     PS> mkdir -Force "$env:USERPROFILE\Brewing"
     PS> cd "$env:USERPROFILE\Brewing"
-    PS> git clone --branch v1.0.0 https://github.com/2489/fermpilot.git fermentation-controller
+    PS> git clone --branch v1.0.1 https://github.com/2489/fermpilot.git fermentation-controller
 
 **Keep that folder and that name**: every sheet uses them, so its lines work as they stand. With another folder, change the first `cd` of each step.
 

@@ -37,7 +37,7 @@ Everything that is done by hand on the Pi or with a script. For every day the pa
        PS> ssh fermenter
        pi$ sudo bash pi/install.sh
 
-   After `git clone --branch v1.0.0` it is not `git pull` but `git fetch --tags`, then `git checkout` with the new version's name.
+   After `git clone --branch`, as in the installation guide, it is not `git pull` but `git fetch --tags`, then `git checkout` with the new version's name.
 3. It ends with **DONE**. If it says that the firewall has new rules: [outside.md](outside.md), section 2.
 4. `pi$ sudo fermctl-check`: **ALL PASS**, two minutes later.
 

@@ -94,6 +94,7 @@ function paintNow() {
     : n.now === null ? ["warn", "Clock not set"] : ["ready", "Logger: running"];
   e.className = `engine ${cls}`;
   e.textContent = text;
+  $("version").textContent = n.version;
   $("simulated").hidden = !n.device.simulated;
   const o = n.outside, [ocls, otext] = OUTSIDE[o ? o.state : "off"];
   $("outside").hidden = !o || S.lost;

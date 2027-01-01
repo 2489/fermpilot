@@ -1,5 +1,12 @@
 # Changes
 
+## 1.0.1
+
+- The top bar shows the version beside the name.
+- The installation guide begins with a picture of the page, and a drawing of how the parts fit together.
+
+The database is the same as in 1.0.0. Nothing else has changed: a Pi that runs 1.0.0 can wait for its next update.
+
 ## 1.0.0
 
 The first public version. Until now it was called *the fermentation controller*, version 0.1.0; its programs and commands are still named `fermctl`.

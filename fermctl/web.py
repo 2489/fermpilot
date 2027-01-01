@@ -58,7 +58,7 @@ def now_state(store, clock) -> dict:
     age = book.age()
     alive = age is not None and age < 2 * d["every_s"] + 30
     runs, settings = Runs(store, book), current(store)
-    out = {"now": book.now, "device": {"id": d["id"], "name": d["name"], "simulated": d["kind"].startswith("sim"), "every_s": d["every_s"]},
+    out = {"version": __version__, "now": book.now, "device": {"id": d["id"], "name": d["name"], "simulated": d["kind"].startswith("sim"), "every_s": d["every_s"]},
            "logger": "stopped" if not alive else r["link"], "age_s": None if age is None else round(age), "keep_days": settings.keep_days, "settings": asdict(settings),
            "last": None, "day": None, "first_t": store.one("SELECT min(t) FROM sample WHERE device_id = ?", d["id"])[0]}
     if good:
